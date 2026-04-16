@@ -1,7 +1,7 @@
-fastapi==0.104.1
-uvicorn==0.24.0
+fastapi>=0.109.2,<1.0
+uvicorn>=0.24.0,<1.0
 Telethon==1.32.1
-python-socketio==5.11.0
-python-dotenv==1.0.0
-pydantic==2.5.2
-asyncio==3.4.3
+python-socketio>=5.11.0,<6.0
+python-dotenv>=1.0.0,<2.0
+pydantic>=2.5.2,<3.0
+python-multipart>=0.0.7

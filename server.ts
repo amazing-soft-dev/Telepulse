@@ -176,8 +176,11 @@ async function startServer() {
           
           if (msg.intervalMinutes > 0) {
             // Schedule next run with jitter
-            const jitter = (Math.random() * 2 - 1) * msg.jitterMinutes;
-            const nextTime = addMinutes(now, msg.intervalMinutes + jitter);
+            const maxNegativeJitter = Math.max(msg.intervalMinutes - 1, 0);
+            const safeJitterWindow = Math.min(Math.max(msg.jitterMinutes, 0), maxNegativeJitter);
+            const jitter = (Math.random() * 2 - 1) * safeJitterWindow;
+            const minutesUntilNextRun = Math.max(1, msg.intervalMinutes + jitter);
+            const nextTime = addMinutes(now, minutesUntilNextRun);
             msg.scheduledTime = nextTime.toISOString();
             msg.status = 'pending';
             addLog(msg.accountId, 'info', `Message rescheduled for ${nextTime.toISOString()}`);
