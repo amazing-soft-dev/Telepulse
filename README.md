@@ -1,80 +1,183 @@
-# TelePulse - Telegram Management Suite
+# TelePulse
 
-A powerful, full-stack multi-account Telegram management dashboard designed for scheduling, group posting, and automated messaging with human-like simulation.
+TelePulse is a split frontend/backend Telegram campaign dashboard.
 
-## Features
-- **Multi-Account Management:** Authorize and manage multiple Telegram accounts from a centralized dashboard.
-- **Human Simulation (Jittering):** Posts include randomized delays between groups (2-5 seconds) and a jittering scheduler (+/- 30 mins) to mimic organic, human-like activity and avoid bot triggers.
-- **Anti-Duplication:** Add dynamic prefixes and suffixes to your messages to bypass spam replication checks.
-- **Live Terminal Logs:** Real-time WebSocket-powered monitoring of terminal events across all connected accounts.
-- **Session Persistence:** Persistent login strings are safely derived via `gramjs` for continued connectivity.
+The repository now follows a cleaner structure:
 
----
+```text
+TelePulse/
+├─ backend/
+│  ├─ main.py
+│  └─ requirements.txt
+├─ frontend/
+│  ├─ index.html
+│  ├─ package.json
+│  ├─ tsconfig.json
+│  ├─ vite.config.ts
+│  └─ src/
+├─ .env.example
+├─ package.json
+└─ server.ts
+```
 
-## 🛠️ Tech Stack Architecture Note
-**AI Studio Runtime:** The Google AI Studio preview environment natively runs a **Node.js / TypeScript** full-stack runtime. 
-To ensure this application is immediately playable and previewable for you in the browser, a fallback backend is written in **TypeScript utilizing `gramjs`** (the ultimate Node.js equivalent to Python's `Telethon` or `Pyrogram`). 
+`server.ts` is kept as a legacy Node prototype from the original scaffold. The default workflow is now:
 
-**Python Native Implementation:** As requested, the exact **Python Backend** implementation has been written for you and resides in the `/backend/` directory! It contains `main.py` (FastAPI + Telethon + python-socketio) and `requirements.txt`. You can export this project as a ZIP and run the Python backend seamlessly on your local machine.
+- Frontend: Vite + React in `frontend/`
+- Backend: FastAPI + Socket.IO + Telethon in `backend/`
+- Root `package.json`: convenience scripts that run the frontend only
 
----
+## Prerequisites
 
-## ⚙️ Environment Configuration
+- Node.js 20+ and npm
+- Python 3.10+
+- Telegram API credentials from [my.telegram.org](https://my.telegram.org/)
 
-You must set up your credentials using the AI Studio **Secrets** menu (or a `.env` file if exported).
+## Environment Setup
 
-Create a `.env` file based on `.env.example`:
+Copy `.env.example` to `.env` in the repository root and set:
 
 ```env
 TELEGRAM_API_ID=your_api_id
 TELEGRAM_API_HASH=your_api_hash
-TELEGRAM_PHONE_NUMBER=+1234567890  # Optional: Automatically populates during UI linking
+TELEGRAM_PHONE_NUMBER=+1234567890
 ```
 
-### How to get Telegram API Credentials:
-1. Go to [https://my.telegram.org/](https://my.telegram.org/)
-2. Log in with your phone number.
-3. Click on **API development tools**.
-4. Create a new application (the names don't matter much).
-5. Copy the **App api_id** and **App api_hash**.
+The Python backend loads the root `.env` file automatically.
 
----
+## Development
 
-## 🚀 Running the Application
+### Frontend development
 
-### Option A: Running in AI Studio (or locally with Node)
-1. Install Dependencies:
+Install frontend dependencies:
+
 ```bash
+cd frontend
 npm install
 ```
-2. Start the Full-Stack Dev Server:
+
+Start the Vite dev server:
+
 ```bash
 npm run dev
 ```
 
-### Option B: Running the Python Backend (Local Machine Only)
-If you export this application to a zip file and want to use the native Python backend instead of the Node TypeScript backend:
-1. Ensure your `.env` contains `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, and `TELEGRAM_PHONE_NUMBER`.
-2. Start the Frontend (Vite proxy must be updated to point to port 3000 if not doing so already):
+Or, from the repository root:
+
 ```bash
-npm install
-npm run build 
+npm run dev
 ```
-3. Start the Python Backend:
+
+By default, the frontend expects the backend at `http://localhost:3000`. The Vite dev server proxies:
+
+- `/api`
+- `/socket.io`
+
+If you need a different backend URL during development, set `VITE_API_PROXY_TARGET` before starting the frontend.
+
+### Backend development
+
+Create and activate a virtual environment:
+
 ```bash
 cd backend
+python -m venv .venv
+.venv\Scripts\activate
+```
+
+Install backend dependencies:
+
+```bash
 pip install -r requirements.txt
+```
+
+Run the backend:
+
+```bash
 python main.py
 ```
 
-### 3. Usage Guide
-1. **Link your Account:** Click on "Add Telegram Account" in the dashboard. If you've placed your number in `.env`, just leave the phone field blank and hit "Send Authentication Code".
-2. **Retrieve Code:** Check your Telegram app for the official service message containing your login code.
-3. **Create Campaign:** Navigate to "Scheduler", click "Create Campaign", choose your connected account, fill in your anti-duplicate Prefix/Suffix, and start!
-4. **Monitor:** Go to the "Live Logs" tab to watch real-time console streaming of the backend processing your tasks.
+The backend serves the API and Socket.IO server on `http://localhost:3000`.
 
----
+### Recommended local workflow
 
-## 📝 Disclaimers
-- Always respect the [Telegram Terms of Service](https://telegram.org/tos). 
-- Using automated posting aggressively may lead to account bans. The included "Jitter" variable and interval delays significantly help mitigate this but do not completely eliminate the risk if the content is heavily flagged by users.
+Run the backend in one terminal:
+
+```bash
+cd backend
+.venv\Scripts\activate
+python main.py
+```
+
+Run the frontend in another terminal:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open the frontend URL printed by Vite, usually `http://localhost:5173`.
+
+## Production
+
+### Frontend production build
+
+Build the frontend bundle:
+
+```bash
+cd frontend
+npm install
+npm run build
+```
+
+The production assets will be generated in:
+
+```text
+frontend/dist/
+```
+
+You can preview the production build locally with:
+
+```bash
+cd frontend
+npm run preview
+```
+
+### Backend production run
+
+Install backend dependencies in a production environment:
+
+```bash
+cd backend
+pip install -r requirements.txt
+```
+
+Run the ASGI app with Uvicorn:
+
+```bash
+cd backend
+uvicorn main:socket_app --host 0.0.0.0 --port 3000
+```
+
+### Production deployment guidance
+
+- Serve `frontend/dist` from a static host, CDN, or reverse proxy.
+- Route `/api` and `/socket.io` traffic to the Python backend.
+- Keep the frontend and backend on the same public origin when possible to simplify cookies, CORS, and websocket behavior.
+- Store Telegram credentials only on the backend host.
+
+## Root Scripts
+
+The root `package.json` is intentionally frontend-only. These commands delegate into `frontend/`:
+
+```bash
+npm run dev
+npm run build
+npm run preview
+npm run lint
+```
+
+## Notes
+
+- The frontend no longer depends on the root package for its toolchain.
+- The backend remains independent and Python-based.
+- If you no longer need the legacy `server.ts` prototype, it can be archived or removed in a later cleanup pass.
