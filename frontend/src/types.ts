@@ -17,13 +17,17 @@ export interface ScheduledMessage {
   groupIds: string[];
   templateId?: string;
   text?: string;
+  messageVariants: string[];
   prefix: string;
   suffix: string;
   scheduledTime: string; // ISO string
   intervalMinutes: number;
   jitterMinutes: number;
+  durationMinutes: number;
+  endTime?: string | null;
   status: 'pending' | 'running' | 'completed' | 'failed';
   lastRun?: string;
+  updatedAt?: string;
 }
 
 export interface ActivityLog {
