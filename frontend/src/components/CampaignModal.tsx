@@ -12,6 +12,7 @@ export function CampaignModal({
   messageTemplates,
   templateName,
   groupLoadError,
+  isLoadingGroups,
   onClose,
   onSave,
   onDraftChange,
@@ -29,6 +30,7 @@ export function CampaignModal({
   messageTemplates: MessageTemplate[];
   templateName: string;
   groupLoadError: string;
+  isLoadingGroups: boolean;
   onClose: () => void;
   onSave: () => void;
   onDraftChange: (patch: Partial<CampaignDraft>) => void;
@@ -70,11 +72,14 @@ export function CampaignModal({
         <div className="col-span-2">
           <div className="mb-2 flex items-center justify-between">
             <label className="text-[12px] font-medium text-slate-400">Postable Groups</label>
-            <span className="text-[11px] text-slate-500">{draft.groupIds.length} selected</span>
+            <span className="text-[11px] text-slate-500">
+              {isLoadingGroups ? 'Loading...' : `${draft.groupIds.length} selected`}
+            </span>
           </div>
           <div className="max-h-56 space-y-2 overflow-y-auto rounded-xl border border-white/10 bg-black/20 p-2">
+            {isLoadingGroups && <p className="px-3 py-2 text-[12px] text-sky-300">Loading groups for this account...</p>}
             {groupLoadError && <p className="px-3 py-2 text-[12px] text-red-400">{groupLoadError}</p>}
-            {!groupLoadError && availableGroups.length === 0 && <p className="px-3 py-2 text-[12px] text-slate-500">{effectiveAccountId ? 'No postable groups available for this account yet.' : 'Select an account to load groups.'}</p>}
+            {!isLoadingGroups && !groupLoadError && availableGroups.length === 0 && <p className="px-3 py-2 text-[12px] text-slate-500">{effectiveAccountId ? 'No postable groups available for this account yet.' : 'Select an account to load groups.'}</p>}
             {availableGroups.map(group => (
               <label key={group.id} className="flex cursor-pointer items-start gap-3 rounded-lg border border-transparent px-3 py-2 hover:border-white/10 hover:bg-white/5">
                 <input type="checkbox" checked={draft.groupIds.includes(group.id)} onChange={() => onToggleGroup(group.id)} className="mt-0.5 h-4 w-4 rounded border-white/10 bg-slate-900 text-sky-400 focus:ring-sky-400" />

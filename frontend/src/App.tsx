@@ -42,6 +42,8 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [availableGroups, setAvailableGroups] = useState<TelegramGroup[]>([]);
   const [groupLoadError, setGroupLoadError] = useState('');
+  const [groupCache, setGroupCache] = useState<Record<string, TelegramGroup[]>>({});
+  const [isLoadingGroups, setIsLoadingGroups] = useState(false);
   const [messageTemplates, setMessageTemplates] = useState<MessageTemplate[]>([]);
   const [templateName, setTemplateName] = useState('');
 
@@ -114,6 +116,11 @@ export default function App() {
 
       startTransition(() => {
         setAccounts(prev => [...prev.filter(item => item.id !== account.id), account]);
+        setGroupCache(current => {
+          const next = { ...current };
+          delete next[account.id];
+          return next;
+        });
       });
       setIsAddAccountOpen(false);
       resetAuthFlow();
@@ -176,10 +183,25 @@ export default function App() {
   });
 
   const loadGroups = useEffectEvent(async (accountId: string) => {
+    const cachedGroups = groupCache[accountId];
+    if (cachedGroups) {
+      startTransition(() => {
+        setAvailableGroups(cachedGroups);
+        setGroupLoadError('');
+        setCampaignDraft(current => ({
+          ...current,
+          groupIds: current.groupIds.filter(groupId => cachedGroups.some(group => group.id === groupId)),
+        }));
+      });
+      return;
+    }
+
+    setIsLoadingGroups(true);
     try {
       setGroupLoadError('');
       const groups = await fetchJson<TelegramGroup[]>(`/api/accounts/${accountId}/groups`);
       startTransition(() => {
+        setGroupCache(current => ({ ...current, [accountId]: groups }));
         setAvailableGroups(groups);
         setCampaignDraft(current => ({
           ...current,
@@ -192,6 +214,8 @@ export default function App() {
         setCampaignDraft(current => ({ ...current, groupIds: [] }));
       });
       setGroupLoadError(e instanceof Error ? e.message : 'Failed to load groups');
+    } finally {
+      setIsLoadingGroups(false);
     }
   });
 
@@ -211,6 +235,7 @@ export default function App() {
     if (!effectiveCampaignAccountId) {
       setAvailableGroups([]);
       setGroupLoadError('');
+      setIsLoadingGroups(false);
       return;
     }
 
@@ -326,6 +351,7 @@ export default function App() {
         messageTemplates={messageTemplates}
         templateName={templateName}
         groupLoadError={groupLoadError}
+        isLoadingGroups={isLoadingGroups}
         onClose={closeCampaignModal}
         onSave={saveCampaign}
         onDraftChange={updateCampaignDraft}

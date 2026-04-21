@@ -1,5 +1,7 @@
+import asyncio
 import inspect
 import logging
+import time
 import uuid
 from pathlib import Path
 from typing import Any
@@ -19,6 +21,10 @@ from events import emit_log
 import state
 
 logger = logging.getLogger("TelegramService")
+GROUP_CACHE_TTL_SECONDS = 300
+
+group_cache: dict[str, dict[str, Any]] = {}
+group_cache_tasks: dict[str, asyncio.Task[list[dict[str, Any]]]] = {}
 
 
 async def disconnect_client(client: TelegramClient) -> None:
@@ -129,14 +135,34 @@ async def get_account_client(account: dict[str, Any]) -> TelegramClient:
 
 async def can_post_to_dialog(client: TelegramClient, dialog: Any) -> bool:
     entity = dialog.entity
+    if getattr(entity, "left", False) or getattr(entity, "kicked", False):
+        return False
+
+    creator = bool(getattr(entity, "creator", False))
+    admin_rights = getattr(entity, "admin_rights", None)
+
+    if getattr(entity, "broadcast", False):
+        if creator:
+            return True
+        if admin_rights is not None:
+            return bool(getattr(admin_rights, "post_messages", False))
+        return False
+
+    default_banned_rights = getattr(entity, "default_banned_rights", None)
+    if default_banned_rights and getattr(default_banned_rights, "send_messages", False):
+        if creator:
+            return True
+        if admin_rights is not None:
+            return bool(getattr(admin_rights, "send_messages", False))
+        return False
+
+    if not getattr(entity, "restricted", False):
+        return True
 
     try:
         permissions = await client.get_permissions(entity, "me")
     except Exception:
         permissions = None
-
-    if getattr(entity, "broadcast", False):
-        return bool(permissions and permissions.post_messages)
 
     if permissions is None:
         return True
@@ -154,6 +180,52 @@ async def can_post_to_dialog(client: TelegramClient, dialog: Any) -> bool:
         return bool(getattr(permissions, "is_admin", False) or getattr(permissions, "is_creator", False))
 
     return True
+
+
+def get_cached_groups(account_id: str) -> list[dict[str, Any]] | None:
+    cache_entry = group_cache.get(account_id)
+    if not cache_entry:
+        return None
+    if time.monotonic() - float(cache_entry["stored_at"]) > GROUP_CACHE_TTL_SECONDS:
+        group_cache.pop(account_id, None)
+        return None
+    return list(cache_entry["groups"])
+
+
+def store_cached_groups(account_id: str, groups: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    group_cache[account_id] = {
+        "stored_at": time.monotonic(),
+        "groups": list(groups),
+    }
+    return list(groups)
+
+
+def invalidate_group_cache(account_id: str) -> None:
+    group_cache.pop(account_id, None)
+
+
+async def fetch_postable_groups(account: dict[str, Any]) -> list[dict[str, Any]]:
+    client = await get_account_client(account)
+    dialogs = await client.get_dialogs()
+    available_groups: list[dict[str, Any]] = []
+
+    for dialog in dialogs:
+        if not (dialog.is_group or dialog.is_channel):
+            continue
+        if not await can_post_to_dialog(client, dialog):
+            continue
+
+        available_groups.append(
+            {
+                "id": str(dialog.id),
+                "title": dialog.title,
+                "username": getattr(dialog.entity, "username", None),
+                "canPost": True,
+            }
+        )
+
+    available_groups.sort(key=lambda group: group["title"].lower())
+    return available_groups
 
 
 async def load_accounts_from_sessions() -> None:
@@ -246,6 +318,7 @@ async def finish_sign_in(
         state.accounts[:] = [existing for existing in state.accounts if existing["id"] != account_id]
         state.accounts.append(account)
         state.telegram_clients[account_id] = client
+        invalidate_group_cache(account_id)
         state.pending_sessions.pop(temp_id, None)
         await emit_log(account_id, "success", f"Account added: {account['name']}")
         return account
@@ -258,23 +331,17 @@ async def list_postable_groups(account_id: str) -> list[dict[str, Any]]:
     if not account:
         raise HTTPException(status_code=404, detail="Account not found")
 
-    client = await get_account_client(account)
-    dialogs = await client.get_dialogs()
-    available_groups: list[dict[str, Any]] = []
+    cached_groups = get_cached_groups(account_id)
+    if cached_groups is not None:
+        return cached_groups
 
-    for dialog in dialogs:
-        if not (dialog.is_group or dialog.is_channel):
-            continue
-        if not await can_post_to_dialog(client, dialog):
-            continue
+    in_flight_task = group_cache_tasks.get(account_id)
+    if in_flight_task is not None:
+        return list(await in_flight_task)
 
-        available_groups.append(
-            {
-                "id": str(dialog.id),
-                "title": dialog.title,
-                "username": getattr(dialog.entity, "username", None),
-                "canPost": True,
-            }
-        )
-
-    return available_groups
+    task = group_cache_tasks[account_id] = asyncio.create_task(fetch_postable_groups(account))
+    try:
+        groups = await task
+        return store_cached_groups(account_id, groups)
+    finally:
+        group_cache_tasks.pop(account_id, None)
