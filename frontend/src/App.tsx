@@ -7,7 +7,7 @@ import { AuthModal } from './components/AuthModal';
 import { CampaignModal } from './components/CampaignModal';
 import { FilteredPanels } from './components/panels';
 import { useDashboardData } from './hooks/useDashboardData';
-import { ScheduledMessage, TelegramAccount, TelegramGroup } from './types';
+import { MessageTemplate, ScheduledMessage, TelegramAccount, TelegramGroup } from './types';
 
 type Tab = 'accounts' | 'scheduler' | 'logs';
 type CampaignModalMode = 'create' | 'edit' | null;
@@ -21,13 +21,12 @@ function matchesAccount(account: TelegramAccount, query: string) {
 function matchesMessage(message: ScheduledMessage, query: string, accounts: TelegramAccount[]) {
   if (!query) return true;
   const accountName = accounts.find(account => account.id === message.accountId)?.name ?? '';
-  const variants = message.messageVariants.join(' ');
-  const target = `${message.text ?? ''} ${message.prefix} ${message.suffix} ${variants} ${accountName}`.toLowerCase();
+  const target = `${message.text ?? ''} ${message.prefix} ${message.suffix} ${accountName}`.toLowerCase();
   return target.includes(query);
 }
 
 export default function App() {
-  const [activeTab, setActiveTab] = useState<Tab>('accounts');
+  const [activeTab, setActiveTab] = useState<Tab>('scheduler');
   const [searchQuery, setSearchQuery] = useState('');
   const deferredSearchQuery = useDeferredValue(searchQuery.trim().toLowerCase());
   const { accounts, logs, messages, setAccounts, setLogs, setMessages } = useDashboardData();
@@ -43,9 +42,12 @@ export default function App() {
   const [isLoading, setIsLoading] = useState(false);
   const [availableGroups, setAvailableGroups] = useState<TelegramGroup[]>([]);
   const [groupLoadError, setGroupLoadError] = useState('');
+  const [messageTemplates, setMessageTemplates] = useState<MessageTemplate[]>([]);
+  const [templateName, setTemplateName] = useState('');
 
   const isCampaignModalOpen = campaignModalMode !== null;
-  const effectiveCampaignAccountId = campaignDraft.accountId || accounts[0]?.id || '';
+  const connectedAccounts = accounts.filter(account => account.isConnected);
+  const effectiveCampaignAccountId = campaignDraft.accountId || connectedAccounts[0]?.id || '';
 
   const filteredAccounts = accounts.filter(account => matchesAccount(account, deferredSearchQuery));
   const filteredMessages = messages.filter(message => matchesMessage(message, deferredSearchQuery, accounts));
@@ -71,10 +73,11 @@ export default function App() {
     setCampaignModalMode(null);
     setAvailableGroups([]);
     setGroupLoadError('');
+    setTemplateName('');
   };
 
   const openCreateCampaign = () => {
-    setCampaignDraft(createDefaultDraft(accounts[0]?.id || ''));
+    setCampaignDraft(createDefaultDraft(connectedAccounts[0]?.id || ''));
     setCampaignModalMode('create');
   };
 
@@ -126,9 +129,8 @@ export default function App() {
       return;
     }
 
-    const variants = campaignDraft.messageVariants.map(variant => variant.trim()).filter(Boolean);
-    if (variants.length === 0) {
-      alert('Add at least one message variant.');
+    if (!campaignDraft.text.trim()) {
+      alert('Enter a message or choose a saved message.');
       return;
     }
 
@@ -162,6 +164,17 @@ export default function App() {
     }
   };
 
+  const loadTemplates = useEffectEvent(async () => {
+    try {
+      const templates = await fetchJson<MessageTemplate[]>('/api/message-templates');
+      startTransition(() => {
+        setMessageTemplates(templates);
+      });
+    } catch (e) {
+      console.error(e);
+    }
+  });
+
   const loadGroups = useEffectEvent(async (accountId: string) => {
     try {
       setGroupLoadError('');
@@ -183,11 +196,15 @@ export default function App() {
   });
 
   useEffect(() => {
+    void loadTemplates();
+  }, []);
+
+  useEffect(() => {
     if (!isCampaignModalOpen) return;
     if (!campaignDraft.accountId && accounts.length > 0) {
-      updateCampaignDraft({ accountId: accounts[0].id });
+      updateCampaignDraft({ accountId: connectedAccounts[0]?.id || '' });
     }
-  }, [accounts, campaignDraft.accountId, isCampaignModalOpen]);
+  }, [campaignDraft.accountId, connectedAccounts, isCampaignModalOpen]);
 
   useEffect(() => {
     if (!isCampaignModalOpen) return;
@@ -209,26 +226,40 @@ export default function App() {
     }));
   };
 
-  const updateVariant = (index: number, value: string) => {
-    setCampaignDraft(current => ({
-      ...current,
-      messageVariants: current.messageVariants.map((variant, variantIndex) => variantIndex === index ? value : variant),
-    }));
+  const saveTemplate = async () => {
+    const name = templateName.trim();
+    const content = campaignDraft.text.trim();
+    if (!name) {
+      alert('Give the saved message a name.');
+      return;
+    }
+    if (!content) {
+      alert('Write a message before saving it.');
+      return;
+    }
+
+    try {
+      const template = await fetchJson<MessageTemplate>('/api/message-templates', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name, content }),
+      });
+      startTransition(() => {
+        setMessageTemplates(current => [template, ...current]);
+        setCampaignDraft(current => ({ ...current, templateId: template.id, text: template.content }));
+      });
+      setTemplateName('');
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Error saving template');
+    }
   };
 
-  const addVariant = () => {
+  const applyTemplate = (templateId: string) => {
+    const template = messageTemplates.find(item => item.id === templateId);
     setCampaignDraft(current => ({
       ...current,
-      messageVariants: [...current.messageVariants, ''],
-    }));
-  };
-
-  const removeVariant = (index: number) => {
-    setCampaignDraft(current => ({
-      ...current,
-      messageVariants: current.messageVariants.length === 1
-        ? ['']
-        : current.messageVariants.filter((_, variantIndex) => variantIndex !== index),
+      templateId,
+      text: template?.content ?? current.text,
     }));
   };
 
@@ -240,13 +271,13 @@ export default function App() {
           <div><h1 className="text-lg font-bold tracking-tight">TelePulse</h1><p className="font-mono text-[10px] uppercase tracking-widest text-slate-500">Humanized Relay</p></div>
         </div>
         <nav className="space-y-2">
-          <SidebarItem icon={Users} label="Accounts" active={activeTab === 'accounts'} onClick={() => setActiveTab('accounts')} />
           <SidebarItem icon={MessageSquare} label="Scheduler" active={activeTab === 'scheduler'} onClick={() => setActiveTab('scheduler')} />
           <SidebarItem icon={History} label="Live Logs" active={activeTab === 'logs'} onClick={() => setActiveTab('logs')} />
+          <SidebarItem icon={Users} label="Accounts" active={activeTab === 'accounts'} onClick={() => setActiveTab('accounts')} />
         </nav>
         <div className="mt-8 rounded-xl border border-green-500/20 bg-green-500/10 p-4">
-          <div className="mb-2 flex items-center gap-2 text-green-500"><ShieldCheck size={14} /><span className="text-[11px] font-bold uppercase tracking-[0.5px]">Simulation: Active</span></div>
-          <p className="text-[11px] text-green-500/80">Randomized posting order, pacing, and message variation enabled.</p>
+          <div className="mb-2 flex items-center gap-2 text-green-500"><ShieldCheck size={14} /><span className="text-[11px] font-bold uppercase tracking-[0.5px]">Scheduler: Ready</span></div>
+          <p className="text-[11px] text-green-500/80">Connected accounts, postable groups, saved messages, and scheduled posting are available.</p>
         </div>
       </aside>
       <main className="flex-1 overflow-y-auto">
@@ -292,14 +323,16 @@ export default function App() {
         effectiveAccountId={effectiveCampaignAccountId}
         accounts={accounts}
         availableGroups={availableGroups}
+        messageTemplates={messageTemplates}
+        templateName={templateName}
         groupLoadError={groupLoadError}
         onClose={closeCampaignModal}
         onSave={saveCampaign}
         onDraftChange={updateCampaignDraft}
         onToggleGroup={toggleGroup}
-        onAddVariant={addVariant}
-        onRemoveVariant={removeVariant}
-        onUpdateVariant={updateVariant}
+        onTemplateChange={applyTemplate}
+        onTemplateNameChange={setTemplateName}
+        onSaveTemplate={saveTemplate}
       />
     </div>
   );

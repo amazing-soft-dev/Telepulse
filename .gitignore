@@ -8,3 +8,9 @@ coverage/
 .env*
 !.env.example
 backend/sessions/
+backend/__pycache__/
+backend/telepulse.db
+backend/migrations/
+backend/staticfiles/
+frontend/node_modules/
+frontend/build/

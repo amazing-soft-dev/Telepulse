@@ -3,12 +3,20 @@ export interface TelegramAccount {
   phoneNumber: string;
   name: string;
   session: string;
+  sessionFile?: string;
+  sessionName?: string;
+  configuredPhoneNumber?: string;
+  hasSessionFile?: boolean;
+  isConnected?: boolean;
+  status?: 'connected' | 'session_available' | 'missing_session' | 'connection_failed';
+  connectionError?: string;
 }
 
 export interface TelegramGroup {
   id: string;
   title: string;
   username?: string;
+  canPost?: boolean;
 }
 
 export interface ScheduledMessage {
@@ -43,4 +51,6 @@ export interface MessageTemplate {
   id: string;
   name: string;
   content: string;
+  createdAt?: string;
+  updatedAt?: string;
 }

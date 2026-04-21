@@ -1,7 +1,7 @@
 import { startTransition, useEffect, useEffectEvent, useState } from 'react';
 import { io } from 'socket.io-client';
 import { ActivityLog, ScheduledMessage, TelegramAccount } from '../types';
-import { fetchJson } from '../lib/api';
+import { apiBaseUrl, fetchJson } from '../lib/api';
 
 export function useDashboardData() {
   const [accounts, setAccounts] = useState<TelegramAccount[]>([]);
@@ -23,21 +23,25 @@ export function useDashboardData() {
   });
 
   const loadInitialData = useEffectEvent(async () => {
-    const [initialAccounts, initialLogs, initialMessages] = await Promise.all([
-      fetchJson<TelegramAccount[]>('/api/accounts'),
-      fetchJson<ActivityLog[]>('/api/logs'),
-      fetchJson<ScheduledMessage[]>('/api/messages'),
-    ]);
+    try {
+      const [initialAccounts, initialLogs, initialMessages] = await Promise.all([
+        fetchJson<TelegramAccount[]>('/api/accounts'),
+        fetchJson<ActivityLog[]>('/api/logs'),
+        fetchJson<ScheduledMessage[]>('/api/messages'),
+      ]);
 
-    startTransition(() => {
-      setAccounts(initialAccounts);
-      setLogs(initialLogs);
-      setMessages(initialMessages);
-    });
+      startTransition(() => {
+        setAccounts(initialAccounts);
+        setLogs(initialLogs);
+        setMessages(initialMessages);
+      });
+    } catch (error) {
+      console.error('Failed to load initial dashboard data', error);
+    }
   });
 
   useEffect(() => {
-    const socket = io();
+    const socket = io(apiBaseUrl || undefined, apiBaseUrl ? { path: '/socket.io' } : undefined);
     socket.on('new_log', applyLogUpdate);
     socket.on('message_updated', applyMessageUpdate);
 

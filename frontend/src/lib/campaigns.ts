@@ -4,7 +4,8 @@ export type CampaignDraft = {
   id?: string;
   accountId: string;
   groupIds: string[];
-  messageVariants: string[];
+  templateId?: string;
+  text: string;
   prefix: string;
   suffix: string;
   scheduledTimeLocal: string;
@@ -28,7 +29,8 @@ export function createDefaultDraft(accountId = ''): CampaignDraft {
   return {
     accountId,
     groupIds: [],
-    messageVariants: [''],
+    templateId: '',
+    text: '',
     prefix: '',
     suffix: '',
     scheduledTimeLocal: toDateTimeLocalValue(new Date(Date.now() + 10 * 60 * 1000)),
@@ -43,7 +45,8 @@ export function draftFromMessage(message: ScheduledMessage): CampaignDraft {
     id: message.id,
     accountId: message.accountId,
     groupIds: message.groupIds,
-    messageVariants: message.messageVariants.length > 0 ? message.messageVariants : [message.text || ''],
+    templateId: message.templateId,
+    text: message.text || message.messageVariants[0] || '',
     prefix: message.prefix,
     suffix: message.suffix,
     scheduledTimeLocal: toDateTimeLocalValue(message.scheduledTime),
@@ -60,13 +63,14 @@ export function formatDuration(minutes: number): string {
 }
 
 export function buildCampaignPayload(draft: CampaignDraft, accountId: string) {
-  const variants = draft.messageVariants.map(variant => variant.trim()).filter(Boolean);
+  const text = draft.text.trim();
 
   return {
     accountId,
     groupIds: draft.groupIds,
-    messageVariants: variants,
-    text: variants[0],
+    templateId: draft.templateId || undefined,
+    messageVariants: text ? [text] : [],
+    text,
     prefix: draft.prefix,
     suffix: draft.suffix,
     scheduledTime: draft.scheduledTimeLocal
