@@ -68,6 +68,8 @@ TELEGRAM_PHONE_NUMBER = str(
     os.getenv("TELEGRAM_PHONE_NUMBER")
     or (DEFAULT_ACCOUNT_CONFIG["phone"] if DEFAULT_ACCOUNT_CONFIG else "")
 )
+OLLAMA_BASE_URL = str(os.getenv("OLLAMA_BASE_URL") or "http://127.0.0.1:11434").rstrip("/")
+LLM_MODEL = str(os.getenv("LLM_MODEL") or "").strip()
 
 PRE_SEND_DELAY_RANGE_SECONDS = (4.0, 11.0)
 BETWEEN_GROUP_DELAY_RANGE_SECONDS = (8.0, 22.0)

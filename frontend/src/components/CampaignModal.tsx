@@ -130,6 +130,7 @@ export function CampaignModal({
               placeholder="Type the message that should be posted..."
               className="mt-3 w-full resize-none rounded-lg border border-white/10 bg-slate-900/60 p-3 text-[13px] text-slate-50 outline-none focus:border-sky-400 focus:ring-1 focus:ring-sky-400"
             />
+            <p className="mt-3 text-[11px] text-slate-500">Ollama automatically rewrites the message right before each Telegram post.</p>
           </LabeledField>
         </div>
 

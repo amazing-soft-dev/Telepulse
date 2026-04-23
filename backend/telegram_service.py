@@ -210,7 +210,8 @@ async def fetch_postable_groups(account: dict[str, Any]) -> list[dict[str, Any]]
     available_groups: list[dict[str, Any]] = []
 
     for dialog in dialogs:
-        if not (dialog.is_group or dialog.is_channel):
+        # Only return actual groups/supergroups, never broadcast channels.
+        if not dialog.is_group:
             continue
         if not await can_post_to_dialog(client, dialog):
             continue

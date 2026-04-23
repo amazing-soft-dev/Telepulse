@@ -5,6 +5,7 @@ from fastapi import Body, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 import socketio
 
+from ollama_service import rewrite_message_with_ollama
 import state
 from config import resolve_phone_number
 from events import configure_socket_server, emit_log, emit_message_updated
@@ -86,6 +87,13 @@ async def create_message_template(payload: dict[str, Any] = Body(...)) -> dict[s
         raise HTTPException(status_code=400, detail="Template content is required")
 
     return save_message_template(name, content)
+
+
+@app.post("/api/messages/rewrite")
+async def rewrite_message(payload: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    original = str(payload.get("message") or "").strip()
+    rewritten = await rewrite_message_with_ollama(original)
+    return {"message": rewritten}
 
 
 @app.post("/api/telegram/auth/send-code")

@@ -9,6 +9,7 @@ from fastapi import HTTPException
 from common import parse_non_negative_int, parse_scheduled_time, utc_now, utc_now_iso
 from config import BETWEEN_GROUP_DELAY_RANGE_SECONDS, PRE_SEND_DELAY_RANGE_SECONDS
 from events import emit_log, emit_message_updated
+from ollama_service import rewrite_message_with_ollama
 import state
 from storage import get_message_template
 from telegram_service import get_account_client
@@ -152,13 +153,19 @@ async def process_message(message: dict[str, Any]) -> None:
 
             peer = resolve_peer(group_id)
             selected_text = choose_message_variant(message)
-            rendered_text = render_message_text(message, selected_text)
             message["text"] = selected_text
 
             try:
+                rewritten_text = await rewrite_message_with_ollama(selected_text)
+                rendered_text = render_message_text(message, rewritten_text)
                 await client.send_message(peer, rendered_text)
                 success_count += 1
-                await emit_log(message["accountId"], "success", f"Posted message to group {group_id}", f"variant length {len(selected_text)}")
+                await emit_log(
+                    message["accountId"],
+                    "success",
+                    f"Posted message to group {group_id}",
+                    f"rewritten length {len(rewritten_text)}",
+                )
             except Exception as exc:
                 failure_count += 1
                 await emit_log(message["accountId"], "error", f"Failed posting to group {group_id}", str(exc))

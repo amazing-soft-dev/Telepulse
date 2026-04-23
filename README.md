@@ -32,6 +32,7 @@ TelePulse/
 - Shows Telegram accounts that the backend can access
 - Loads only groups/channels where that account can post
 - Lets you type a message or choose a saved message template
+- Automatically rewrites the message with a local Ollama model right before each Telegram post
 - Lets you save reusable message templates in SQLite
 - Schedules posting by first run time, repeat interval, jitter, and duration window
 
@@ -56,7 +57,17 @@ Notes:
 
 - The backend reads `.env` from the repository root, not from `backend/`.
 - `TELEGRAM_PHONE_NUMBER` is optional if you always type the phone number in the UI.
+- `LLM_MODEL` is required if you want scheduled Telegram posts to be auto-rewritten by Ollama before sending.
 - Do not commit the real `.env`.
+
+Optional Ollama settings:
+
+```env
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+LLM_MODEL=your_local_model_name
+```
+
+When configured, the scheduler rewrites the selected message through your local Ollama server immediately before each Telegram post is sent.
 
 ## Backend Setup
 
